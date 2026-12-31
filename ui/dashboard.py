@@ -216,7 +216,7 @@ class FilevorynApp(ctk.CTk):
 
         self.select_button = ctk.CTkButton(
             self.file_row,
-            text="Select file",
+            text="Select  ▾",
             width=140,
             height=44,
             corner_radius=10,
@@ -226,7 +226,7 @@ class FilevorynApp(ctk.CTk):
             border_color=ACCENT,
             text_color=TEXT,
             font=("Segoe UI", 16, "bold"),
-            command=self.select_file
+            command=self.open_selection_menu
         )
         self.select_button.pack(side="right")
 
@@ -585,6 +585,10 @@ class FilevorynApp(ctk.CTk):
         y = max(start, bottom + 4)
         if y < height and split:
             show(2, lower.crop((0, y-start, split, height-start)), 0, y)
+
+    def open_selection_menu(self):
+        from ui.batch_view import show_menu
+        show_menu(self)
 
     def select_file(self):
         """Allow the user to select a local file."""

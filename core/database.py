@@ -143,6 +143,20 @@ def get_baseline(file_path: str | Path) -> str | None:
     if result is None:
         return None
 
+    return _authenticate(path, result)
+
+
+def authenticate_stored_path(conn, path):
+    """Check a missing entry using its exact stored string without resolving it."""
+    row = conn.execute(
+        "SELECT file_hash, created_at, signature FROM baselines WHERE file_path = ?",
+        (path,),
+    ).fetchone()
+    _authenticate(path, row)
+    return "NOT_SEEN_IN_SCAN"
+
+
+def _authenticate(path, result):
     file_hash, timestamp, signature = result
 
     if (
