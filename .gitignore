@@ -50,3 +50,7 @@ dist/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local development and private reports
+/Filevoryn-*.patch
+*.csv
