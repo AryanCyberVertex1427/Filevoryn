@@ -1,0 +1,67 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch, Mock
+from concurrent.futures import Future
+
+from core.monitor import snapshot, changes
+from ui.monitor_view import Monitor
+
+
+class MonitorTests(TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.file = self.root / "note.txt"
+        self.file.write_text("one")
+        self.before = snapshot(self.root)[0]
+
+    def diff(self):
+        return list(changes(self.before, snapshot(self.root)[0]))
+
+    def test_quiet(self):
+        self.assertEqual(self.diff(), [])
+
+    def test_nested(self):
+        child = self.root / "child"
+        child.mkdir()
+        (child / "new").write_text("two")
+        self.assertEqual(self.diff(), [("Added", str(Path("child") / "new"))])
+
+    def test_edit(self):
+        self.file.write_text("updated")
+        self.assertEqual(self.diff(), [("Changed", self.file.name)])
+
+    def test_rename(self):
+        self.file.rename(self.root / "other")
+        self.assertCountEqual(self.diff(), [("No longer seen", self.file.name), ("Added", "other")])
+
+    def test_limit(self):
+        with patch("core.monitor.LIMIT", 1), self.assertRaises(ValueError):
+            snapshot(self.root)
+
+    def test_missing_root(self):
+        with self.assertRaises(FileNotFoundError):
+            snapshot(self.root / "absent")
+
+    def test_protected(self):
+        with patch("core.monitor._private", return_value=True), self.assertRaises(ValueError):
+            snapshot(self.root)
+
+    def test_stop(self):
+        app = Mock()
+        monitor = Monitor(app)
+        monitor.root = self.root
+        monitor.previous = self.before
+        result = Future()
+        result.set_result(({}, 0))
+        monitor.poll(result)
+        self.assertEqual(monitor.unread, 1)
+        monitor.switch()
+        app.after_cancel.assert_called_once()
+        self.assertIsNone(monitor.root)
+
+    def test_bound(self):
+        monitor = Monitor(Mock())
+        for n in range(250):
+            monitor.event(str(n))
+        self.assertEqual(len(monitor.history), 200)

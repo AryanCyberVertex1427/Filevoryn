@@ -137,13 +137,15 @@ class FilevorynApp(ctk.CTk):
         )
         self.page_title.pack(side="left")
 
-        self.dashboard_version = ctk.CTkLabel(
-            self.title_frame,
-            text="Prototype v0.1.0",
-            font=("Segoe UI", 14),
-            text_color=SECONDARY
+        from ui.monitor_view import Monitor
+        self.monitor = Monitor(self)
+        self.monitor_button = ctk.CTkButton(
+            self.title_frame, text="Monitor folder", command=self.monitor.show,
+            width=172, height=34, fg_color="#0B141B", hover_color="#10343B",
+            text_color=ACCENT, border_color=ACCENT, border_width=1,
+            font=("Segoe UI", 14, "bold")
         )
-        self.dashboard_version.pack(side="right")
+        self.monitor_button.pack(side="right")
 
         # Main dashboard layout
         self.content = ctk.CTkFrame(
@@ -534,7 +536,7 @@ class FilevorynApp(ctk.CTk):
                                 padx=0, pady=0, bg=BACKGROUND) for _ in range(3)]
         self._wave_job = None
         for widget in (self.dashboard, self.brand, self.privacy_label,
-                       self.page_title, self.dashboard_version,
+                       self.page_title, self.monitor_button,
                        self.result_card, self.statistics_card, self.content):
             widget.bind("<Configure>", self._queue_waves)
         self._queue_waves()
@@ -556,7 +558,7 @@ class FilevorynApp(ctk.CTk):
 
         # All coordinates are real screen pixels, including on high-DPI Windows.
         left = max(bounds(self.brand)[2], bounds(self.page_title)[2]) + 8
-        right = min(bounds(self.privacy_label)[0], bounds(self.dashboard_version)[0]) - 8
+        right = min(bounds(self.privacy_label)[0], bounds(self.monitor_button)[0]) - 8
         top = bounds(self.content)[1]
         _, _, edge, bottom = bounds(self.result_card)
         start = bounds(self.statistics_card)[3] + 4
@@ -569,7 +571,7 @@ class FilevorynApp(ctk.CTk):
             tile = self._tiles[index]
             tile.configure(image=photo)
             tile.place(x=x, y=y, width=photo.width(), height=photo.height())
-            tile.lift()
+            tile.lift(self.dashboard)
 
         w, h = self._waves.size
         if right > left + 40:
