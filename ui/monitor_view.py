@@ -1,5 +1,8 @@
 """Dashboard controls for one non-persistent folder watch."""
 import tkinter as tk
+import sqlite3
+from core import activity
+from ui.activity_view import show_history
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +17,8 @@ class Monitor:
         self.root = None
         self.previous = None
         self.job = None
+        self.save_counts = False
+        self.history_error = False
         self.history = deque(maxlen=200)
         self.status = "Choose a folder to start."
         self.panel = None
@@ -23,6 +28,7 @@ class Monitor:
         if self.app.grab_current() or self.panel is not None:
             return
         self.unread = 0
+        self.app.title("Filevoryn | File Integrity Verification")
         panel = self.panel = _panel(self.app)
         panel.place(relx=.5, rely=.5, anchor="center", relwidth=.88)
         panel.lift()
@@ -40,6 +46,8 @@ class Monitor:
         self.toggle = _action(bar, "Choose folder", self.switch, True)
         self.toggle.pack(side="left")
         _action(bar, "Clear events", self.clear).pack(side="left", padx=8)
+        self.saved = _action(bar, "History", lambda: show_history(self))
+        self.saved.pack(side="left")
         close = _action(bar, "Back to dashboard", self.hide)
         close.pack(side="right")
         for button in bar.winfo_children():
@@ -81,7 +89,8 @@ class Monitor:
         self.app.monitor_button.configure(text=label, text_color="#FFBF69" if self.unread else ACCENT)
         if self.panel is None:
             return
-        self.heading.configure(text=self.status)
+        self.saved.configure(text="Saving" if self.save_counts else "History")
+        self.heading.configure(text="History write failed • saving off" if self.history_error else self.status)
         self.toggle.configure(text="Stop" if self.root else "Choose folder")
         current = tuple(self.history)
         if current == self._shown:
@@ -152,7 +161,17 @@ class Monitor:
             if self.previous is None:
                 self.event("Started • " + self.root.name)
             else:
-                for kind, name in changes(self.previous, files):
+                events = list(changes(self.previous, files))
+                if events and self.save_counts:
+                    try:
+                        activity.record(kind for kind, _ in events)
+                    except (ValueError, OSError, sqlite3.Error):
+                        self.save_counts = False
+                        self.history_error = True
+                        self.event("History write failed")
+                if events and self.panel is None:
+                    self.app.title(f"Filevoryn | {len(events)} file events detected")
+                for kind, name in events:
                     self.event(f"{kind}    {name}")
             self.previous = files
             self.status = f"{self.root.name}   •   {len(files)} files   •   {skipped} skipped   •   {datetime.now():%H:%M:%S}"
