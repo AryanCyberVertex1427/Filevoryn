@@ -1,6 +1,7 @@
 """Local history controls. Recording resets to off on every launch."""
 import sqlite3
 import tkinter as tk
+from ui.report_view import save_report
 from core import activity
 from ui.batch_view import _action, _panel, ACCENT, PANEL, WHITE
 
@@ -42,6 +43,7 @@ def show_history(monitor):
 
     def refresh():
         nonlocal row_count
+        export.configure(state="disabled", command=lambda: None)
         row_count = 0
         title.configure(text="Saved activity   •   " + ("Recording" if monitor.save_counts else "Off"))
         toggle.configure(text="Stop saving" if monitor.save_counts else "Save this session")
@@ -50,6 +52,9 @@ def show_history(monitor):
         try:
             rows = activity.summaries()
             row_count = len(rows)
+            if rows:
+                export.configure(state="normal", command=lambda: save_report(
+                    monitor.app, export, "activity", rows))
             if not rows:
                 log.insert("end", "No saved changes.")
             for index, (stamp, added, changed, missing) in enumerate(rows):
@@ -91,11 +96,13 @@ def show_history(monitor):
     toggle.pack(side="left")
     erase = _action(bar, "Delete history", clear)
     erase.pack(side="left", padx=6)
+    export = _action(bar, "Export CSV", lambda: None)
+    export.pack(side="left")
     close = _action(bar, "Back", back)
     close.pack(side="right")
-    for button in (toggle, erase, close):
+    for button in (toggle, erase, export, close):
         button.configure(font=("Segoe UI", 12, "bold"))
-    for item in (toggle, erase, close, log):
+    for item in (toggle, erase, export, close, log):
         item.bind("<Escape>", back)
     close.focus_set()
     refresh()

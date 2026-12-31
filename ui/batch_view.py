@@ -1,6 +1,7 @@
 """Local batch selection and result window."""
 from collections import Counter
 import tkinter as tk
+from ui.report_view import save_report
 from tkinter import filedialog
 
 from core.batch import scan, LIMIT
@@ -163,6 +164,9 @@ def start(app, folder, register):
 
     for label, amount in [("▲  Up", -1), ("▼  Down", 1)]:
         _action(bar, label, lambda n=amount: scroll(n)).pack(side="left")
+    export = _action(bar, "Export CSV", lambda: None)
+    export.configure(state="disabled")
+    export.pack(side="left", padx=6)
     for child in [output, *bar.winfo_children()]:
         child.bind("<Escape>", lambda event: close.invoke())
         child.bind("<Prior>", lambda event: scroll(-1))
@@ -180,6 +184,9 @@ def start(app, folder, register):
         try:
             rows = future.result()
             counts = Counter(rows.values())
+            if counts:
+                kind = "registration" if register else "verification"
+                export.configure(state="normal", command=lambda: save_report(app, export, kind, counts))
             heading.configure(text="  •  ".join(
                 f"{key.replace('_', ' ').title()} {n}" for key, n in counts.items()
             ) or "No files found")
