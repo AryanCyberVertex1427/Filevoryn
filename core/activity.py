@@ -1,6 +1,6 @@
 """Optional local summaries. Only UTC minute and three counts are stored."""
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 import sqlite3
 from core import database
 
@@ -8,11 +8,24 @@ KINDS = ("Added", "Changed", "No longer seen")
 LIMIT = 200
 
 
+@contextmanager
 def _open(mode):
     path = database.DATA_DIR / "monitor-history.sqlite3"
     if path.is_symlink() or path.is_dir():
         raise ValueError("Invalid history path")
-    return sqlite3.connect(path.absolute().as_uri() + "?mode=" + mode, uri=True, timeout=.2)
+    uri = path.absolute().as_uri() + "?mode=" + mode
+    with closing(sqlite3.connect(uri, uri=True, timeout=.2)) as con, con:
+        con.execute("PRAGMA trusted_schema=OFF")
+        if mode != "ro":
+            con.execute("PRAGMA secure_delete=ON")
+        con.execute("BEGIN" if mode == "ro" else "BEGIN IMMEDIATE")
+        # Check the dedicated history database inside the same transaction.
+        objects = con.execute(
+            "SELECT type, name FROM sqlite_master LIMIT 2"
+        ).fetchall()
+        if objects != [("table", "activity")] and not (mode == "rwc" and not objects):
+            raise sqlite3.DatabaseError("Unexpected history schema")
+        yield con
 
 
 def record(kinds):
@@ -21,9 +34,7 @@ def record(kinds):
         return
     if totals.keys() - set(KINDS):
         raise ValueError("Unsupported event")
-    with closing(_open("rwc")) as con, con:
-        con.execute("PRAGMA trusted_schema=OFF")
-        con.execute("BEGIN IMMEDIATE")
+    with _open("rwc") as con:
         con.execute("""CREATE TABLE IF NOT EXISTS activity (
             id INTEGER PRIMARY KEY, minute INTEGER NOT NULL,
             added INTEGER NOT NULL, changed INTEGER NOT NULL, absent INTEGER NOT NULL)""")
@@ -36,8 +47,7 @@ def record(kinds):
 def summaries():
     if not (database.DATA_DIR / "monitor-history.sqlite3").exists():
         return []
-    with closing(_open("ro")) as con:
-        con.execute("PRAGMA trusted_schema=OFF")
+    with _open("ro") as con:
         return con.execute("""SELECT strftime('%Y-%m-%d %H:%M',minute*60,'unixepoch','localtime'),
             CAST(added AS INTEGER),CAST(changed AS INTEGER),CAST(absent AS INTEGER)
             FROM activity ORDER BY id DESC LIMIT ?""", (LIMIT,)).fetchall()
@@ -45,7 +55,5 @@ def summaries():
 
 def erase():
     if (database.DATA_DIR / "monitor-history.sqlite3").exists():
-        with closing(_open("rw")) as con, con:
-            con.execute("PRAGMA trusted_schema=OFF")
-            con.execute("PRAGMA secure_delete=ON")
+        with _open("rw") as con:
             con.execute("DELETE FROM activity")
