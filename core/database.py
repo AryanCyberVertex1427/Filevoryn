@@ -4,7 +4,7 @@ import sqlite3
 import re
 import pywintypes
 from pathlib import Path
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from core import key_manager
 from core.security import generate_signature, verify_signature
@@ -12,12 +12,37 @@ from core.security import generate_signature, verify_signature
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "filevoryn.db"
+
+
+@contextmanager
+def _connection(mode):
+    """Only initialization may create a database. Reject unexpected schema hooks."""
+    uri = DB_PATH.absolute().as_uri() + "?mode=" + mode
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.execute("PRAGMA trusted_schema = OFF")
+        if mode == "ro":
+            conn.execute("PRAGMA query_only = ON")
+        with conn:
+            conn.execute("BEGIN" if mode == "ro" else "BEGIN IMMEDIATE")
+            unexpected = conn.execute("""
+                SELECT 1 FROM sqlite_master
+                WHERE tbl_name = 'baselines' COLLATE NOCASE
+                AND type IN ('trigger', 'view') LIMIT 1
+            """).fetchone()
+            if unexpected:
+                raise sqlite3.DatabaseError("Unexpected baseline schema.")
+            yield conn
+
+
+
 class BaselineAuthenticationError(Exception):
     """Raised when a stored baseline fails authentication."""
 
 
 class KeyUnavailableError(Exception):
     """Raised when the authentication key cannot be loaded."""
+
+
 def _load_authentication_key() -> bytes:
     """Load the existing authentication key safely."""
 
@@ -35,43 +60,40 @@ def initialize_database():
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    with closing(sqlite3.connect(DB_PATH)) as conn:
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
+    with _connection("rwc") as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS baselines (
+                id INTEGER PRIMARY KEY,
+                file_path TEXT NOT NULL UNIQUE,
+                file_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                signature TEXT NOT NULL
+                    CHECK(length(signature) = 64)
+            )
+        """)
+
+        columns = {
+            row[1]
+            for row in conn.execute(
+                "PRAGMA table_info(baselines)"
+            )
+        }
+
+        if "signature" not in columns:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM baselines"
+            ).fetchone()[0]
+
+            if count != 0:
+                raise RuntimeError(
+                    "Existing unsigned baselines require review."
+                )
 
             conn.execute("""
-                CREATE TABLE IF NOT EXISTS baselines (
-                    id INTEGER PRIMARY KEY,
-                    file_path TEXT NOT NULL UNIQUE,
-                    file_hash TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    signature TEXT NOT NULL
-                        CHECK(length(signature) = 64)
-                )
+                ALTER TABLE baselines
+                ADD COLUMN signature TEXT NOT NULL
+                CHECK(length(signature) = 64)
             """)
-
-            columns = {
-                row[1]
-                for row in conn.execute(
-                    "PRAGMA table_info(baselines)"
-                )
-            }
-
-            if "signature" not in columns:
-                count = conn.execute(
-                    "SELECT COUNT(*) FROM baselines"
-                ).fetchone()[0]
-
-                if count != 0:
-                    raise RuntimeError(
-                        "Existing unsigned baselines require review."
-                    )
-
-                conn.execute("""
-                    ALTER TABLE baselines
-                    ADD COLUMN signature TEXT NOT NULL
-                    CHECK(length(signature) = 64)
-                """)
 
 
 def save_baseline(file_path: str | Path, file_hash: str):
@@ -92,16 +114,15 @@ def save_baseline(file_path: str | Path, file_hash: str):
         key
     )
 
-    with closing(sqlite3.connect(DB_PATH)) as conn:
-        with conn:
-            conn.execute(
-                """
-                INSERT INTO baselines
-                (file_path, file_hash, created_at, signature)
-                VALUES (?, ?, ?, ?)
-                """,
-                (path, file_hash, timestamp, signature),
-            )
+    with _connection("rw") as conn:
+        conn.execute(
+            """
+            INSERT INTO baselines
+            (file_path, file_hash, created_at, signature)
+            VALUES (?, ?, ?, ?)
+            """,
+            (path, file_hash, timestamp, signature),
+        )
 
 
 def get_baseline(file_path: str | Path) -> str | None:
@@ -109,7 +130,7 @@ def get_baseline(file_path: str | Path) -> str | None:
 
     path = str(Path(file_path).resolve())
 
-    with closing(sqlite3.connect(DB_PATH)) as conn:
+    with _connection("ro") as conn:
         result = conn.execute(
             """
             SELECT file_hash, created_at, signature

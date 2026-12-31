@@ -9,7 +9,7 @@ import win32crypt
 from core.security import generate_secret_key, KEY_SIZE
 
 
-KEY_DIR = Path(os.environ["LOCALAPPDATA"]) / "Filevoryn"
+KEY_DIR = Path(os.environ["LOCALAPPDATA"]) / "Filevoryn" / "main"
 KEY_PATH = KEY_DIR / "authentication.key"
 
 UI_FORBIDDEN = 0x01
