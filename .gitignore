@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local application data
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*
+*.log
+logs/
+
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+*.dpapi
+secrets/
+credentials/
+
+# Private reports and backups
+reports/
+backups/
+*.bak
+*.zip
+*.7z
+
+# Editor settings
+.vscode/
+.idea/
+
+# Build artifacts
+build/
+dist/
+*.exe
+*.msi
+
+# Operating system
+Thumbs.db
+Desktop.ini
+.DS_Store
