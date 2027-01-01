@@ -144,3 +144,49 @@ class StorageGuards(unittest.TestCase):
         database.initialize_database()
         database.save_baseline(self.sample, "d" * 64)
         self.assertEqual(database.get_baseline(self.sample), "d" * 64)
+
+    def test_dashboard_count(self):
+        self.assertEqual(database.registered_count(), 0)
+        database.save_baseline(self.sample, "a" * 64)
+        self.assertEqual(database.registered_count(), 1)
+
+    def test_dashboard_rejects_link_before_open(self):
+        self.sample.hardlink_to(self.db)
+        with patch.object(sqlite3, "connect") as connect, self.assertRaises(sqlite3.Error):
+            database.registered_count()
+        connect.assert_not_called()
+
+    def test_dashboard_rejects_unexpected_layout(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("ALTER TABLE baselines ADD COLUMN extra TEXT")
+        with self.assertRaises(sqlite3.DatabaseError):
+            database.registered_count()
+
+    def test_orphan_recovery_blocks_creation(self):
+        self.db.unlink()
+        for suffix in ("-journal", "-wal", "-shm"):
+            sidecar = Path(str(self.db) + suffix)
+            sidecar.write_bytes(b"keep")
+            with self.assertRaises(sqlite3.OperationalError):
+                database.initialize_database()
+            self.assertFalse(self.db.exists())
+            self.assertEqual(sidecar.read_bytes(), b"keep")
+            sidecar.unlink()
+
+    def test_startup_stops_before_key_creation(self):
+        import main
+        self.db.unlink()
+        Path(str(self.db) + "-wal").write_bytes(b"keep")
+        with patch.object(key_manager, "load_key", side_effect=FileNotFoundError), patch.object(
+                key_manager, "create_key") as create, self.assertRaises(sqlite3.Error):
+            main.prepare_storage()
+        create.assert_not_called()
+
+    def test_startup_redacts_unexpected_runtime_error(self):
+        import main
+        with patch.object(main.ctk, "set_appearance_mode"), patch.object(
+                main, "prepare_storage", side_effect=RuntimeError("private-detail")), patch.object(
+                main.messagebox, "showerror") as show:
+            self.assertEqual(main.main(), 1)
+        show.assert_called_once()
+        self.assertNotIn("private-detail", str(show.call_args))

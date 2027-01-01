@@ -10,8 +10,13 @@ from core import database, key_manager
 from ui.dashboard import FilevorynApp
 
 
+class MissingAuthenticationKey(RuntimeError):
+    """A database exists without its original key."""
+
+
 def prepare_storage():
     """Create a key only when both files are absent."""
+    database.guard_storage(database.DB_PATH)
     try:
         key_manager.load_key()
     except FileNotFoundError:
@@ -27,7 +32,7 @@ def prepare_storage():
                 pass
             key_manager.load_key()
         else:
-            raise RuntimeError(
+            raise MissingAuthenticationKey(
                 "The database exists but its authentication key is missing. "
                 "Restore the original key under the original Windows account. "
                 "No replacement key was created."
@@ -40,10 +45,10 @@ def main():
     ctk.set_appearance_mode("dark")
     try:
         prepare_storage()
-    except RuntimeError as exc:
+    except MissingAuthenticationKey as exc:
         messagebox.showerror("Filevoryn startup stopped", str(exc))
         return 1
-    except (OSError, ValueError, pywintypes.error, sqlite3.Error):
+    except (RuntimeError, OSError, ValueError, pywintypes.error, sqlite3.Error):
         messagebox.showerror(
             "Filevoryn startup stopped",
             "Could not open the authentication key or initialize the database. "

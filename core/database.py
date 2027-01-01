@@ -21,7 +21,7 @@ def guard_storage(path):
         try:
             info = item.lstat()
         except FileNotFoundError:
-            return
+            return False
         except OSError as exc:
             raise sqlite3.OperationalError("Cannot inspect storage") from exc
         if (stat.S_ISLNK(info.st_mode)
@@ -33,9 +33,20 @@ def guard_storage(path):
         elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise sqlite3.OperationalError("Expected a single regular storage file")
 
+        return True
+
     check(path.parent, directory=True)
-    for suffix in ("", "-journal", "-wal", "-shm"):
-        check(path.with_name(path.name + suffix))
+    present = check(path)
+    for suffix in ("-journal", "-wal", "-shm"):
+        if check(path.with_name(path.name + suffix)) and not present:
+            raise sqlite3.OperationalError("Recovery file without database")
+    return present
+
+
+def registered_count():
+    """Read the dashboard count through the same checks as verification."""
+    with _connection("ro") as conn:
+        return conn.execute("SELECT COUNT(*) FROM baselines").fetchone()[0]
 
 
 def _validate_layout(conn, initializing=False):

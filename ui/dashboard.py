@@ -14,8 +14,7 @@ from core.verifier import (
 )
 from concurrent.futures import ThreadPoolExecutor
 import sqlite3
-from contextlib import closing
-from core.database import DB_PATH
+from core.database import registered_count
 from core.key_manager import load_key
 BASE_DIR = Path(__file__).resolve().parent.parent
 LOGO_PATH = BASE_DIR / "assets" / "logo.png"
@@ -962,14 +961,7 @@ class FilevorynApp(ctk.CTk):
             )
 
         try:
-            database_uri = DB_PATH.as_uri() + "?mode=ro"
-
-            with closing(
-                sqlite3.connect(database_uri, uri=True)
-            ) as conn:
-                                count = conn.execute(
-                    "SELECT COUNT(*) FROM baselines"
-                ).fetchone()[0]
+            count = registered_count()
 
             self.registered_count.configure(
                     text=str(count),
