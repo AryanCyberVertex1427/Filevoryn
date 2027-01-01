@@ -20,7 +20,6 @@ logs/
 # Credentials and secrets
 .env
 .env.*
-!.env.example
 *.key
 *.pem
 *.pfx
@@ -54,3 +53,22 @@ Desktop.ini
 # Local development and private reports
 /Filevoryn-*.patch
 *.csv
+
+# Private working files, including nested copies
+*.patch
+*.diff
+*.dump
+*.dmp
+*.rar
+*.tar
+*.gz
+*.keyring
+*.jks
+*.ppk
+*.kdbx
+*.log.*
+*.local
+private/
+exports/
+screenshots/
+.review/
