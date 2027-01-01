@@ -163,19 +163,20 @@ def start(app, folder, register):
     body = tk.Frame(window, bg="#122431")
     body.pack(fill="both", expand=True, padx=18)
     face = tkfont.Font(root=window, family="Segoe UI", size=11)
-    output = tk.Text(body, bg="#122431", fg=WHITE, wrap="char", bd=0,
+    output = tk.Text(body, bg="#122431", fg=WHITE, wrap="word", bd=0,
                      highlightthickness=0, padx=14, pady=8, spacing1=6, spacing3=6,
                      font=face, state="disabled", width=1, height=1)
     slider = tk.Scrollbar(body, command=output.yview)
     output.configure(yscrollcommand=slider.set)
     output.pack(side="left", fill="both", expand=True)
-    for tag, color in (("ok", "#54E8AB"), ("attention", "#FFBF69")):
+    bold = tkfont.Font(root=window, family="Segoe UI", size=11, weight="bold")
+    for tag, color in (("ok", "#54E8AB"), ("attention", "#FFBF69"), ("modified", "#FF5C70")):
         output.tag_configure(tag, foreground=color, font=("Segoe UI", 11, "bold"))
     output.tag_configure("note", foreground="#ABC3D0")
     line = face.metrics("linespace") + 12
     width = min(int(app.winfo_width() * .90), max(480, face.measure("0") * 56))
     heading.configure(wraplength=width - 48)
-    output.configure(tabs=(max(face.measure("Registered   "), width // 4),))
+    output.configure(tabs=(max(bold.measure("Already Registered   "), width // 4),))
     window.place_configure(width=width)
     window.lift()
     window.grab_set()
@@ -230,6 +231,8 @@ def start(app, folder, register):
                 if output.compare("end-1c", ">", "1.0"):
                     output.insert("end", "\n")
                 tag = "ok" if status in {"REGISTERED", "UNCHANGED"} else "attention"
+                if status == "MODIFIED":
+                    tag = "modified"
                 output.insert("end", status.replace("_", " ").title() + "\t", tag)
                 output.insert("end", _display_name(path, paths[0] if folder else None))
         except Exception as exc:

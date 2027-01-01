@@ -176,6 +176,7 @@ class Monitor:
                 for kind, name in events:
                     self.event(f"{kind}    {name}")
             self.previous = files
-            self.status = f"{self.root.name}   •   {len(files)} files   •   {skipped} skipped   •   {datetime.now():%H:%M:%S}"
+            unit = "file" if len(files) == 1 else "files"
+            self.status = f"{self.root.name}   •   {len(files)} {unit}   •   {skipped} skipped   •   {datetime.now():%H:%M:%S}"
             self.job = self.app.after(3000, self.poll)
         self.render()
