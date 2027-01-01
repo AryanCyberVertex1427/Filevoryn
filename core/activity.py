@@ -17,8 +17,7 @@ _COLUMNS = [
 @contextmanager
 def _open(mode):
     path = database.DATA_DIR / "monitor-history.sqlite3"
-    if path.is_symlink() or path.is_dir():
-        raise ValueError("Invalid history path")
+    database.guard_storage(path)
     uri = path.absolute().as_uri() + "?mode=" + mode
     with closing(sqlite3.connect(uri, uri=True, timeout=.2)) as con, con:
         con.execute("PRAGMA trusted_schema=OFF")

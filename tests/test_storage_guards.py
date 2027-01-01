@@ -65,3 +65,39 @@ class StorageGuards(unittest.TestCase):
         database.save_baseline(self.sample, "c" * 64)
         database.initialize_database()
         self.assertEqual(database.get_baseline(self.sample), "c" * 64)
+
+    def test_shared_database_blocked(self):
+        alias = self.db.with_name("alias.db")
+        alias.hardlink_to(self.db)
+        with self.assertRaises(sqlite3.OperationalError):
+            database.initialize_database()
+
+    def test_shared_history_cannot_be_erased(self):
+        from core import activity
+        activity.record(["Added"])
+        alias = self.db.with_name("alias.db")
+        alias.hardlink_to(self.db.with_name("monitor-history.sqlite3"))
+        with self.assertRaises(sqlite3.OperationalError):
+            activity.erase()
+        alias.unlink()
+        self.assertEqual(activity.summaries()[0][1:], (1, 0, 0))
+
+    def test_shared_recovery_files_blocked_before_connect(self):
+        self.sample.write_bytes(b"keep")
+        for suffix in ("-journal", "-wal", "-shm"):
+            with self.subTest(suffix=suffix), patch.object(sqlite3, "connect") as connect:
+                alias = Path(str(self.db) + suffix)
+                alias.hardlink_to(self.sample)
+                with self.assertRaises(sqlite3.OperationalError):
+                    database.initialize_database()
+                connect.assert_not_called()
+                alias.unlink()
+        self.assertEqual(self.sample.read_bytes(), b"keep")
+
+    def test_directory_reparse_point_blocked(self):
+        import stat
+        from types import SimpleNamespace
+        info = SimpleNamespace(st_mode=stat.S_IFDIR,
+                               st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with patch.object(Path, "lstat", return_value=info), self.assertRaises(sqlite3.OperationalError):
+            database.guard_storage(self.db)

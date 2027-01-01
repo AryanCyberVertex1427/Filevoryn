@@ -1,6 +1,7 @@
 """Filevoryn - Local baseline database."""
 
 import sqlite3
+import stat
 import re
 import pywintypes
 from pathlib import Path
@@ -14,9 +15,33 @@ DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "filevoryn.db"
 
 
+def guard_storage(path):
+    """Best-effort checks before SQLite opens a database or recovery file."""
+    def check(item, directory=False):
+        try:
+            info = item.lstat()
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise sqlite3.OperationalError("Cannot inspect storage") from exc
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise sqlite3.OperationalError("Linked storage is unsupported")
+        if directory:
+            if not stat.S_ISDIR(info.st_mode):
+                raise sqlite3.OperationalError("Invalid storage directory")
+        elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise sqlite3.OperationalError("Expected a single regular storage file")
+
+    check(path.parent, directory=True)
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        check(path.with_name(path.name + suffix))
+
+
 @contextmanager
 def _connection(mode):
     """Only initialization may create a database. Reject unexpected schema hooks."""
+    guard_storage(DB_PATH)
     uri = DB_PATH.absolute().as_uri() + "?mode=" + mode
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         conn.execute("PRAGMA trusted_schema = OFF")
