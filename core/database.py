@@ -38,6 +38,30 @@ def guard_storage(path):
         check(path.with_name(path.name + suffix))
 
 
+def _validate_layout(conn, initializing=False):
+    """Check column metadata and the exact path uniqueness index in transaction."""
+    columns = [row[1:] for row in conn.execute("PRAGMA table_xinfo(baselines)")]
+    expected = [("id", "INTEGER", 0, None, 1, 0)] + [
+        (name, "TEXT", 1, None, 0, 0)
+        for name in ("file_path", "file_hash", "created_at", "signature")
+    ]
+    if initializing and not columns:
+        return
+    if columns != expected and not (initializing and columns == expected[:-1]):
+        raise sqlite3.DatabaseError("Unexpected baseline columns.")
+    indexes = conn.execute("PRAGMA index_list(baselines)").fetchall()
+    if len(indexes) != 1 or indexes[0][2:] != (1, "u", 0):
+        raise sqlite3.DatabaseError("Unexpected baseline indexes.")
+    keys = conn.execute(
+        'SELECT name, "desc", coll FROM pragma_index_xinfo(?) WHERE "key"=1',
+        (indexes[0][1],)
+    ).fetchall()
+    if keys != [("file_path", 0, "BINARY")]:
+        raise sqlite3.DatabaseError("Unexpected baseline path index.")
+    if conn.execute("PRAGMA foreign_key_list(baselines)").fetchone():
+        raise sqlite3.DatabaseError("Unexpected baseline references.")
+
+
 @contextmanager
 def _connection(mode):
     """Only initialization may create a database. Reject unexpected schema hooks."""
@@ -56,7 +80,10 @@ def _connection(mode):
             """).fetchone()
             if unexpected:
                 raise sqlite3.DatabaseError("Unexpected baseline schema.")
+            _validate_layout(conn, initializing=mode == "rwc")
             yield conn
+            if mode == "rwc":
+                _validate_layout(conn)
 
 
 
@@ -140,9 +167,16 @@ def save_baseline(file_path: str | Path, file_hash: str):
     )
 
     with _connection("rw") as conn:
+        existing = conn.execute(
+            "SELECT file_hash, created_at, signature FROM baselines WHERE file_path=?",
+            (path,),
+        ).fetchone()
+        if existing is not None:
+            _authenticate(path, existing)
+            raise sqlite3.IntegrityError("Baseline already registered.")
         conn.execute(
             """
-            INSERT INTO baselines
+            INSERT OR ABORT INTO baselines
             (file_path, file_hash, created_at, signature)
             VALUES (?, ?, ?, ?)
             """,

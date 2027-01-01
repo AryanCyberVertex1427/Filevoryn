@@ -101,3 +101,46 @@ class StorageGuards(unittest.TestCase):
                                st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
         with patch.object(Path, "lstat", return_value=info), self.assertRaises(sqlite3.OperationalError):
             database.guard_storage(self.db)
+
+    def test_changed_columns_block_reads_and_writes(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("ALTER TABLE baselines ADD COLUMN extra TEXT")
+        for mode in ("ro", "rw", "rwc"):
+            with self.assertRaises(sqlite3.DatabaseError), database._connection(mode):
+                self.fail("Unexpected schema accepted")
+
+    def test_missing_unique_constraint(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("DROP TABLE baselines")
+            conn.execute("""CREATE TABLE baselines (
+                id INTEGER PRIMARY KEY, file_path TEXT NOT NULL,
+                file_hash TEXT NOT NULL, created_at TEXT NOT NULL,
+                signature TEXT NOT NULL CHECK(length(signature)=64))""")
+        with self.assertRaises(sqlite3.DatabaseError):
+            database.initialize_database()
+
+    def test_extra_unique_index_rejected(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("CREATE UNIQUE INDEX extra ON baselines(file_hash)")
+        with self.assertRaises(sqlite3.DatabaseError):
+            database.save_baseline(self.sample, "a" * 64)
+
+    def test_duplicate_checks_existing_authentication(self):
+        database.save_baseline(self.sample, "a" * 64)
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute("UPDATE baselines SET file_hash=?", ("b" * 64,))
+        with self.assertRaises(database.BaselineAuthenticationError):
+            database.save_baseline(self.sample, "c" * 64)
+        with closing(sqlite3.connect(self.db)) as conn:
+            self.assertEqual(conn.execute("SELECT file_hash FROM baselines").fetchall(),
+                             [("b" * 64,)])
+
+    def test_empty_legacy_upgrade(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("DROP TABLE baselines")
+            conn.execute("""CREATE TABLE baselines (
+                id INTEGER PRIMARY KEY, file_path TEXT NOT NULL UNIQUE,
+                file_hash TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        database.initialize_database()
+        database.save_baseline(self.sample, "d" * 64)
+        self.assertEqual(database.get_baseline(self.sample), "d" * 64)
