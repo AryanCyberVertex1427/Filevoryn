@@ -1,4 +1,4 @@
-"""Local history controls. Recording resets to off on every launch."""
+"""Local history controls. Recording ends when a folder watch ends."""
 import sqlite3
 import tkinter as tk
 from ui.report_view import save_report
@@ -17,7 +17,7 @@ def show_history(monitor):
     note = tk.Label(panel, bg=PANEL, fg="#BCD0DB", font=("Segoe UI", 12),
                     anchor="w", justify="left", wraplength=620,
                     text="Up to 200 summaries across folders. Times and counts are saved "
-                         "unencrypted on this PC. Recording stops at exit. Saved entries remain.")
+                         "unencrypted on this PC. Saving ends when monitoring stops. Saved entries remain.")
     note.pack(fill="x", padx=22)
     bar = tk.Frame(panel, bg=PANEL)
     bar.pack(side="bottom", fill="x", padx=14, pady=10)
@@ -45,8 +45,10 @@ def show_history(monitor):
         nonlocal row_count
         export.configure(state="disabled", command=lambda: None)
         row_count = 0
-        title.configure(text="Saved activity   •   " + ("Recording" if monitor.save_counts else "Off"))
-        toggle.configure(text="Stop saving" if monitor.save_counts else "Save this session")
+        state = "Recording" if monitor.root else "Next session"
+        title.configure(text="Saved activity   •   " + (state if monitor.save_counts else "Off"))
+        label = "Save this session" if monitor.root else "Save next session"
+        toggle.configure(text="Stop saving" if monitor.save_counts else label)
         log.configure(state="normal")
         log.delete("1.0", "end")
         try:

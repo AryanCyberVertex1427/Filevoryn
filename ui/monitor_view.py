@@ -130,6 +130,7 @@ class Monitor:
             if self.job is not None:
                 self.app.after_cancel(self.job)
                 self.job = None
+            self.save_counts = self.history_error = False
             self.root = self.previous = None
             self.status = "Monitoring stopped."
             self.event(self.status)
@@ -156,6 +157,7 @@ class Monitor:
             self.status = (str(exc) if isinstance(exc, ValueError) else
                            "Folder unavailable or scan interrupted. Check access and restart.")
             self.event("Stopped • " + self.status)
+            self.save_counts = self.history_error = False
             self.root = self.previous = self.job = None
         else:
             if self.previous is None:

@@ -65,3 +65,36 @@ class MonitorTests(TestCase):
         for n in range(250):
             monitor.event(str(n))
         self.assertEqual(len(monitor.history), 200)
+
+    def test_stop_ends_history_consent(self):
+        monitor = Monitor(Mock())
+        monitor.root = self.root
+        monitor.save_counts = True
+        monitor.switch()
+        self.assertFalse(monitor.save_counts)
+
+    def test_scan_failure_ends_history_consent(self):
+        monitor = Monitor(Mock())
+        monitor.root = self.root
+        monitor.save_counts = True
+        failed = Future()
+        failed.set_exception(OSError())
+        monitor.poll(failed)
+        self.assertFalse(monitor.save_counts)
+
+    def test_next_folder_does_not_inherit_recording(self):
+        monitor = Monitor(Mock())
+        monitor.root = self.root
+        monitor.save_counts = True
+        monitor.switch()
+        initial = Future()
+        initial.set_result(({}, 0))
+        monitor.app.executor.submit.return_value = initial
+        with patch("ui.monitor_view.filedialog.askdirectory", return_value=str(self.root / "next")):
+            monitor.switch()
+        changed = Future()
+        changed.set_result((self.before, 0))
+        with patch("ui.monitor_view.activity.record") as record:
+            monitor.poll(changed)
+            record.assert_not_called()
+        self.assertEqual(monitor.previous, self.before)
