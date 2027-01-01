@@ -3,27 +3,10 @@ import os
 import stat
 from pathlib import Path
 
-from core import database, key_manager, verifier
+from core import database, verifier
+from core.hasher import _linked, _private
 
 LIMIT = 1000
-
-
-def _linked(info):
-    # A hard link can give a private file another name outside its folder.
-    if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
-        return True
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
-
-
-def _private(path):
-    if any(part.casefold() in (".git", ".venv") for part in path.parts):
-        return True
-    return any(path == d or d in path.parents for d in (
-        database.DATA_DIR, key_manager.KEY_DIR.parent,
-        database.BASE_DIR / ".venv", database.BASE_DIR / ".git"
-    ))
 
 
 def scan(paths, *, folder=False, register=False):

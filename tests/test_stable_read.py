@@ -44,6 +44,39 @@ class StableReadTests(unittest.TestCase):
     def test_replaced_path_rejected(self):
         other = self.path.with_name("other.txt")
         other.write_bytes(b"abc")
-        with patch.object(Path, "stat", side_effect=[self.path.stat(), other.stat()]):
+        with patch("core.hasher.check_selection"), patch.object(
+                Path, "lstat", side_effect=[self.path.stat(), other.stat()]):
             with self.assertRaises(OSError):
                 calculate_sha256(self.path)
+
+    def test_link_denied_before_database_lookup(self):
+        alias = self.path.with_name("alias")
+        alias.hardlink_to(self.path)
+        with patch("core.verifier.get_baseline") as lookup:
+            self.assertEqual(verify_file(alias), "ACCESS_DENIED")
+            lookup.assert_not_called()
+
+    def test_hard_link_not_fingerprinted(self):
+        self.path.with_name("alias").hardlink_to(self.path)
+        with self.assertRaises(PermissionError):
+            calculate_sha256(self.path)
+
+    def test_private_directory_registration(self):
+        for name in (".git", ".venv"):
+            folder = self.path.parent / name
+            folder.mkdir()
+            target = folder / "local"
+            target.write_bytes(b"local")
+            with patch("core.verifier.save_baseline") as save:
+                self.assertEqual(register_file(target), "ACCESS_DENIED")
+                save.assert_not_called()
+
+    def test_private_storage_denied(self):
+        with patch("core.database.DATA_DIR", self.path.parent):
+            self.assertEqual(verify_file(self.path), "ACCESS_DENIED")
+            self.assertEqual(register_file(self.path), "ACCESS_DENIED")
+
+    def test_key_storage_denied(self):
+        with patch("core.key_manager.KEY_DIR", self.path.parent / "main"):
+            self.assertEqual(verify_file(self.path), "ACCESS_DENIED")
+            self.assertEqual(register_file(self.path), "ACCESS_DENIED")

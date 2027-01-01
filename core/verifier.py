@@ -3,7 +3,7 @@
 import sqlite3
 from pathlib import Path
 from typing import NamedTuple
-from core.hasher import calculate_sha256
+from core.hasher import calculate_sha256, check_selection
 from core.database import (
     save_baseline,
     get_baseline,
@@ -25,6 +25,7 @@ def register_file_detailed(file_path: str | Path) -> FileResult:
     path = Path(file_path)
 
     try:
+        check_selection(path)
         if not path.is_file():
             return FileResult("FILE_NOT_FOUND")
 
@@ -71,6 +72,7 @@ def verify_file_detailed(file_path: str | Path) -> FileResult:
     path = Path(file_path)
 
     try:
+        check_selection(path)
         original_hash = get_baseline(path)
 
         if original_hash is None:

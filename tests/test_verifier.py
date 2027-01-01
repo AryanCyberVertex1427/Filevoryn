@@ -22,8 +22,8 @@ class TestVerifier(unittest.TestCase):
 
         self.patcher = patch.multiple(
             database,
-            DATA_DIR=self.folder,
-            DB_PATH=self.folder / "test.db"
+            DATA_DIR=self.folder / "data",
+            DB_PATH=self.folder / "data" / "test.db"
         )
 
         self.patcher.start()
@@ -31,8 +31,8 @@ class TestVerifier(unittest.TestCase):
 
         self.key_patcher = patch.multiple(
             key_manager,
-            KEY_DIR=self.folder,
-            KEY_PATH=self.folder / "test.key"
+            KEY_DIR=self.folder / "keys" / "main",
+            KEY_PATH=self.folder / "keys" / "main" / "test.key"
         )
 
         self.key_patcher.start()
