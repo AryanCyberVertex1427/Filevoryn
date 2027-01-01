@@ -1,5 +1,6 @@
 """Local batch selection and result window."""
 from collections import Counter
+from pathlib import Path
 import tkinter as tk
 from ui.report_view import save_report
 from tkinter import filedialog
@@ -124,6 +125,12 @@ def confirm_registration(app, folder, paths):
     return accepted
 
 
+def _display_name(path, root=None):
+    if root is not None and path != Path(root) and path.is_relative_to(root):
+        return str(path.relative_to(root))
+    return path.name or "Selected folder"
+
+
 def start(app, folder, register):
     if app.is_processing:
         return
@@ -139,31 +146,58 @@ def start(app, folder, register):
 
     app.is_processing = True
     window = _panel(app)
-    window.place(relx=.5, rely=.5, anchor="center", relwidth=.82, relheight=.76)
-    window.lift()
-    window.grab_set()
+    window.place(relx=.5, rely=.5, anchor="center")
     bar = tk.Frame(window, bg=PANEL)
     bar.pack(side="bottom", fill="x", padx=16, pady=12)
     close = _action(bar, "Close", window.destroy, True)
     close.pack(side="right")
     close.configure(state="disabled")
+    from tkinter import font as tkfont
+
+    title = tk.Label(window, text="File registration" if register else "Integrity check",
+                     bg=PANEL, fg=WHITE, font=("Segoe UI", 16, "bold"))
+    title.pack(anchor="w", padx=22, pady=(17, 0))
     heading = tk.Label(window, text="Scanning…", fg=ACCENT, bg=PANEL,
-                       wraplength=620, font=("Segoe UI", 12, "bold"))
-    heading.pack(pady=14)
-    output = tk.Text(window, bg="#101C25", fg=WHITE, wrap="char", bd=0,
-                     highlightthickness=0, padx=14, pady=10, spacing3=6,
-                     font=("Segoe UI", 11), state="disabled")
-    output.pack(fill="both", expand=True, padx=16)
-    output.tag_configure("ok", foreground="#54E8AB")
-    output.tag_configure("attention", foreground="#FFBF69")
+                       justify="left", font=("Segoe UI", 11, "bold"))
+    heading.pack(anchor="w", padx=22, pady=(3, 12))
+    body = tk.Frame(window, bg="#122431")
+    body.pack(fill="both", expand=True, padx=18)
+    face = tkfont.Font(root=window, family="Segoe UI", size=11)
+    output = tk.Text(body, bg="#122431", fg=WHITE, wrap="char", bd=0,
+                     highlightthickness=0, padx=14, pady=8, spacing1=6, spacing3=6,
+                     font=face, state="disabled", width=1, height=1)
+    slider = tk.Scrollbar(body, command=output.yview)
+    output.configure(yscrollcommand=slider.set)
+    output.pack(side="left", fill="both", expand=True)
+    for tag, color in (("ok", "#54E8AB"), ("attention", "#FFBF69")):
+        output.tag_configure(tag, foreground=color, font=("Segoe UI", 11, "bold"))
     output.tag_configure("note", foreground="#ABC3D0")
+    line = face.metrics("linespace") + 12
+    width = min(int(app.winfo_width() * .90), max(480, face.measure("0") * 56))
+    heading.configure(wraplength=width - 48)
+    output.configure(tabs=(max(face.measure("Registered   "), width // 4),))
+    window.place_configure(width=width)
+    window.lift()
+    window.grab_set()
+
+    def fit():
+        if not window.winfo_exists():
+            return
+        # Measure wrapped lines at the actual display scale, without a trailing blank row.
+        lines = output.count("1.0", "end-1c", "displaylines")
+        count = 1 + (lines[0] if lines else 0)
+        cap = max(1, int(app.winfo_height() * .80) - window.winfo_reqheight()
+                  + body.winfo_reqheight())
+        desired = count * line + 18
+        height = min(desired, cap, 10 * line + 18)
+        if desired > height or count > 10:
+            slider.pack(side="right", fill="y", before=output)
+        window.place_configure(height=window.winfo_reqheight() - body.winfo_reqheight() + height)
 
     def scroll(amount):
         output.yview_scroll(amount, "pages")
         return "break"
 
-    for label, amount in [("▲  Up", -1), ("▼  Down", 1)]:
-        _action(bar, label, lambda n=amount: scroll(n)).pack(side="left")
     export = _action(bar, "Export CSV", lambda: None)
     export.configure(state="disabled")
     export.pack(side="left", padx=6)
@@ -191,13 +225,13 @@ def start(app, folder, register):
                 f"{key.replace('_', ' ').title()} {n}" for key, n in counts.items()
             ) or "No files found")
             if folder and not register:
-                output.insert("end", "Not seen may mean moved or deleted. "
-                              "Skipped or inaccessible entries can hide missing files.\n\n", "note")
+                output.insert("end", "Missing files may have moved. Skipped entries can hide changes.", "note")
             for path, status in sorted(rows.items()):
+                if output.compare("end-1c", ">", "1.0"):
+                    output.insert("end", "\n")
                 tag = "ok" if status in {"REGISTERED", "UNCHANGED"} else "attention"
-                output.insert("end", status.replace("_", " ").title() + "    ", tag)
-                name = str(path.relative_to(paths[0])) if folder and path.is_relative_to(paths[0]) and str(path) != paths[0] else str(path)
-                output.insert("end", name + "\n")
+                output.insert("end", status.replace("_", " ").title() + "\t", tag)
+                output.insert("end", _display_name(path, paths[0] if folder else None))
         except Exception as exc:
             heading.configure(text="Scan incomplete", fg="#FF817A")
             reason = (f"Select fewer than {LIMIT} entries." if isinstance(exc, ValueError)
@@ -205,6 +239,7 @@ def start(app, folder, register):
             output.insert("end", reason + (" Some files may have been registered." if register else ""))
         finally:
             output.configure(state="disabled")
+            window.after_idle(fit)
             app.check_security_status()
 
     app.after(100, finish)
