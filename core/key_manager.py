@@ -1,6 +1,7 @@
 """Filevoryn - Windows DPAPI key management."""
 
 import os
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -51,12 +52,45 @@ def unprotect_key(protected_key: bytes) -> bytes:
     return key
 
 
+MAX_BLOB = 65536
+
+
+def _reject_link(info):
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise OSError("Linked key storage is unsupported.")
+
+
+def _folders(create=False):
+    # Inspect each application-owned directory before descending into it.
+    for folder in (KEY_DIR.parent, KEY_DIR):
+        if create:
+            folder.mkdir(exist_ok=True)
+        info = folder.lstat()
+        _reject_link(info)
+        if not stat.S_ISDIR(info.st_mode):
+            raise OSError("Invalid key folder.")
+
+
+def _blob_info(path):
+    info = path.lstat()
+    _reject_link(info)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise OSError("Expected a single regular key file.")
+    if not 0 < info.st_size <= MAX_BLOB:
+        raise ValueError("Invalid protected key size.")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 def create_key() -> bytes:
     """Create a protected key without replacing an existing key."""
 
-    KEY_DIR.mkdir(parents=True, exist_ok=True)
-
-    if KEY_PATH.exists():
+    _folders(create=True)
+    try:
+        KEY_PATH.lstat()
+    except FileNotFoundError:
+        pass
+    else:
         raise FileExistsError("Authentication key already exists.")
 
     key = generate_secret_key()
@@ -76,6 +110,8 @@ def create_key() -> bytes:
             os.fsync(temp_file.fileno())
 
         # Windows refuses to rename over an existing file.
+        _folders()
+        _blob_info(temp_path)
         temp_path.rename(KEY_PATH)
 
     finally:
@@ -88,6 +124,12 @@ def create_key() -> bytes:
 def load_key() -> bytes:
     """Load the existing protected authentication key."""
 
-    protected_key = KEY_PATH.read_bytes()
+    _folders()
+    before = _blob_info(KEY_PATH)
+    with KEY_PATH.open("rb") as source:
+        protected_key = source.read(MAX_BLOB + 1)
+    _folders()
+    if len(protected_key) != before[2] or _blob_info(KEY_PATH) != before:
+        raise OSError("Key file changed while reading.")
 
     return unprotect_key(protected_key)
