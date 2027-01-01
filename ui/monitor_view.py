@@ -1,5 +1,6 @@
 """Dashboard controls for one non-persistent folder watch."""
 import tkinter as tk
+from tkinter import font as tkfont
 import sqlite3
 from core import activity
 from ui.activity_view import show_history
@@ -30,19 +31,22 @@ class Monitor:
         self.unread = 0
         self.app.title("Filevoryn | File Integrity Verification")
         panel = self.panel = _panel(self.app)
-        panel.place(relx=.5, rely=.5, anchor="center", relwidth=.88)
+        panel.place(relx=.5, rely=.5, anchor="center")
         panel.lift()
         panel.grab_set()
         self.heading = tk.Label(panel, bg=PANEL, fg=ACCENT, anchor="w", justify="left",
                                 font=("Segoe UI", 17, "bold"))
-        self.heading.pack(fill="x", padx=22, pady=(18, 6))
-        self.note = tk.Label(panel, bg=PANEL, fg="#BCD0DB", anchor="w", justify="left",
-                             font=("Segoe UI", 12),
-                             text="Metadata checks every 3 seconds can miss brief changes. "
-                                  "Use Verify folder for SHA-256. Last 200 events kept in memory.")
-        self.note.pack(fill="x", padx=22, pady=(0, 12))
-        bar = tk.Frame(panel, bg=PANEL)
-        bar.pack(side="bottom", fill="x", padx=14, pady=10)
+        self.heading.pack(fill="x", padx=26, pady=(22, 4))
+        self.details = tk.Label(panel, bg=PANEL, fg=WHITE, anchor="w", justify="left",
+                                font=("Segoe UI", 12, "bold"))
+        self.details.pack(fill="x", padx=26, pady=(0, 12))
+        self.note = tk.Label(panel, bg=PANEL, fg="#ABC3D0", anchor="w", justify="left",
+                             font=("Segoe UI", 11),
+                             text="Metadata checks every 3 seconds can miss brief changes.\n"
+                                  "Use Verify folder for SHA-256. The last 200 events stay in memory.")
+        self.note.pack(fill="x", padx=26, pady=(0, 18))
+        self.bar = bar = tk.Frame(panel, bg=PANEL)
+        bar.pack(side="bottom", fill="x", padx=24, pady=18)
         self.toggle = _action(bar, "Choose folder", self.switch, True)
         self.toggle.pack(side="left")
         _action(bar, "Clear events", self.clear).pack(side="left", padx=8)
@@ -52,16 +56,30 @@ class Monitor:
         close.pack(side="right")
         for button in bar.winfo_children():
             button.configure(font=("Segoe UI", 12, "bold"))
-        self.log = tk.Text(panel, bg="#101C25", fg=WHITE, bd=0, highlightthickness=0,
-                           wrap="char", padx=15, pady=8, spacing1=9, spacing3=9,
-                           height=3, width=1, font=("Segoe UI", 15))
+        body = tk.Frame(panel, bg="#101C25")
+        body.pack(fill="both", expand=True, padx=24)
+        self.log = tk.Text(body, bg="#101C25", fg=WHITE, bd=0, highlightthickness=0,
+                           wrap="word", padx=18, pady=12, spacing1=8, spacing3=8,
+                           height=3, width=1, font=("Segoe UI", 13))
         self.log.tag_configure("time", foreground="#A8C2D4", font=("Segoe UI", 13))
         for kind, color in (("Changed", "#FFBD6B"), ("Added", "#57E6AF"),
                             ("No longer seen", "#FF8796"), ("info", ACCENT)):
-            self.log.tag_configure(kind, foreground=color, font=("Segoe UI", 15, "bold"))
+            self.log.tag_configure(kind, foreground=color, font=("Segoe UI", 13, "bold"))
         self._shown = None
-        panel.bind("<Configure>", self._fit)
-        self.log.pack(fill="both", expand=True, padx=14, pady=(8, 0))
+        scroll = tk.Scrollbar(body, command=self.log.yview)
+
+        def scroll_range(first, last):
+            scroll.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                scroll.pack_forget()
+            elif not scroll.winfo_manager():
+                scroll.pack(side="right", fill="y", before=self.log)
+
+        self.log.configure(yscrollcommand=scroll_range)
+        self.log.pack(side="left", fill="both", expand=True)
+        self._time_font = tkfont.Font(root=panel, family="Segoe UI", size=13)
+        self._event_font = tkfont.Font(root=panel, family="Segoe UI", size=13, weight="bold")
+        self._resize_id = tk.Misc.bind(self.app, "<Configure>", self._fit, add="+")
         for item in [self.log, *bar.winfo_children()]:
             item.bind("<Escape>", self.hide)
         close.focus_set()
@@ -70,15 +88,27 @@ class Monitor:
     def _fit(self, event=None):
         if self.panel is None:
             return
-        unit = self.panel.winfo_fpixels("1i") / 96
-        width = int(self.app.winfo_width() * .88)
-        rows = min(8, max(3, len(self.history)))
-        height = min(int((245 + 46 * rows) * unit), int(self.app.winfo_height() * .86))
-        self.heading.configure(wraplength=max(100, width - 50))
-        self.note.configure(wraplength=max(100, width - 50))
-        self.panel.place_configure(height=height)
+        if event is not None and event.widget is not self.app:
+            return
+        font = self._event_font
+        first = self._time_font.measure("00:00:00    ")
+        second = first + font.measure("No longer seen    ")
+        names = [entry.split("    ", 2)[-1] for entry in self.history]
+        longest = max((self._time_font.measure(name) for name in names), default=0)
+        preferred = max(self.bar.winfo_reqwidth() + 86, font.measure("0") * 76,
+                        second + longest + 116)
+        width = min(preferred, font.measure("0") * 94, int(self.app.winfo_width() * .94))
+        for label in (self.heading, self.details, self.note):
+            label.configure(wraplength=max(100, width - 60))
+        self.log.configure(tabs=(first, second))
+        rows = min(8, max(2, len(self.history)))
+        chrome = (self.heading.winfo_reqheight() + self.note.winfo_reqheight()
+                  + self.details.winfo_reqheight() + self.bar.winfo_reqheight() + 124)
+        height = chrome + rows * (font.metrics("linespace") + 16)
+        self.panel.place_configure(width=width, height=min(height, int(self.app.winfo_height() * .88)))
 
     def hide(self, event=None):
+        tk.Misc.unbind(self.app, "<Configure>", self._resize_id)
         self.panel.destroy()
         self.panel = None
 
@@ -90,13 +120,15 @@ class Monitor:
         if self.panel is None:
             return
         self.saved.configure(text="Saving" if self.save_counts else "History")
-        self.heading.configure(text="History write failed • saving off" if self.history_error else self.status)
+        self.heading.configure(text=self.root.name if self.root else "Folder monitoring")
+        self.details.configure(text="History write failed • saving off" if self.history_error else self.status,
+                               fg="#FF8796" if self.history_error else WHITE)
         self.toggle.configure(text="Stop" if self.root else "Choose folder")
         current = tuple(self.history)
+        self._fit()
         if current == self._shown:
             return
         self._shown = current
-        self._fit()
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         if not current:
@@ -106,13 +138,13 @@ class Monitor:
             kind, _, name = description.partition("    ")
             if index:
                 self.log.insert("end", chr(10))
-            self.log.insert("end", stamp + "     ", "time")
+            self.log.insert("end", stamp + "\t", "time")
             if not name:
                 kind, _, name = description.partition(" • ")
             tag = kind if kind in ("Changed", "Added", "No longer seen") else "info"
-            self.log.insert("end", kind, tag)
+            self.log.insert("end", kind, (tag,))
             if name:
-                self.log.insert("end", "     " + name)
+                self.log.insert("end", "\t" + name)
         self.log.yview_moveto(0)
         self.log.configure(state="disabled")
 
@@ -177,6 +209,6 @@ class Monitor:
                     self.event(f"{kind}    {name}")
             self.previous = files
             unit = "file" if len(files) == 1 else "files"
-            self.status = f"{self.root.name}   •   {len(files)} {unit}   •   {skipped} skipped   •   {datetime.now():%H:%M:%S}"
+            self.status = f"{len(files)} {unit}   •   {skipped} skipped   •   Last check {datetime.now():%H:%M:%S}"
             self.job = self.app.after(3000, self.poll)
         self.render()
