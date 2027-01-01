@@ -6,6 +6,12 @@ from core import database
 
 KINDS = ("Added", "Changed", "No longer seen")
 LIMIT = 200
+MAX_COUNT = 2000
+_COLUMNS = [
+    ("id", "INTEGER", 0, None, 1, 0),
+    *((name, "INTEGER", 1, None, 0, 0)
+      for name in ("minute", "added", "changed", "absent")),
+]
 
 
 @contextmanager
@@ -25,6 +31,10 @@ def _open(mode):
         ).fetchall()
         if objects != [("table", "activity")] and not (mode == "rwc" and not objects):
             raise sqlite3.DatabaseError("Unexpected history schema")
+        if objects:
+            columns = [row[1:] for row in con.execute("PRAGMA table_xinfo(activity)")]
+            if columns != _COLUMNS:
+                raise sqlite3.DatabaseError("Unexpected history columns")
         yield con
 
 
@@ -34,6 +44,8 @@ def record(kinds):
         return
     if totals.keys() - set(KINDS):
         raise ValueError("Unsupported event")
+    if max(totals.values()) > MAX_COUNT:
+        raise ValueError("Invalid activity count")
     with _open("rwc") as con:
         con.execute("""CREATE TABLE IF NOT EXISTS activity (
             id INTEGER PRIMARY KEY, minute INTEGER NOT NULL,
@@ -48,9 +60,17 @@ def summaries():
     if not (database.DATA_DIR / "monitor-history.sqlite3").exists():
         return []
     with _open("ro") as con:
-        return con.execute("""SELECT strftime('%Y-%m-%d %H:%M',minute*60,'unixepoch','localtime'),
-            CAST(added AS INTEGER),CAST(changed AS INTEGER),CAST(absent AS INTEGER)
-            FROM activity ORDER BY id DESC LIMIT ?""", (LIMIT,)).fetchall()
+        rows = []
+        for valid, stamp, *counts in con.execute("""
+                SELECT typeof(minute)='integer' AND minute >= 0,
+                       strftime('%Y-%m-%d %H:%M',minute*60,'unixepoch','localtime'),
+                       added, changed, absent
+                FROM activity ORDER BY id DESC LIMIT ?""", (LIMIT,)):
+            if not valid or stamp is None or any(
+                    type(n) is not int or not 0 <= n <= MAX_COUNT for n in counts):
+                raise sqlite3.DatabaseError("Invalid history summary")
+            rows.append((stamp, *counts))
+        return rows
 
 
 def erase():

@@ -83,3 +83,29 @@ class ActivityTests(unittest.TestCase):
     def test_retention_uses_secure_delete(self):
         with activity._open("rwc") as con:
             self.assertEqual(con.execute("PRAGMA secure_delete").fetchone(), (1,))
+
+    def test_wrong_table_is_left_intact(self):
+        path = self.folder / "monitor-history.sqlite3"
+        with closing(sqlite3.connect(path)) as con, con:
+            con.execute("CREATE TABLE activity (note TEXT)")
+            con.execute("INSERT INTO activity VALUES ('keep')")
+        for action in (activity.erase, activity.summaries,
+                       lambda: activity.record(["Added"])):
+            with self.assertRaises(sqlite3.DatabaseError):
+                action()
+        with closing(sqlite3.connect(path)) as con:
+            self.assertEqual(con.execute("SELECT note FROM activity").fetchall(), [("keep",)])
+
+    def test_invalid_history_is_not_coerced(self):
+        activity.record(["Added"])
+        for column, value in (("added", "invalid"), ("changed", -1),
+                              ("absent", 2001), ("minute", "invalid"),
+                              ("minute", 10**15), ("added", 1.5)):
+            with self.subTest(column=column, value=value):
+                with activity._open("rw") as con:
+                    con.execute("UPDATE activity SET minute=1, added=1, changed=0, absent=0")
+                    con.execute(f"UPDATE activity SET {column}=?", (value,))
+                with self.assertRaises(sqlite3.DatabaseError):
+                    activity.summaries()
+        activity.erase()
+        self.assertEqual(activity.summaries(), [])
