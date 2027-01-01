@@ -16,6 +16,11 @@ assets/filevoryn-halo.png
 assets/filevoryn-waves.png
 assets/shield.ico
 assets/shield.png
+assets/gallery/monitor.webp
+assets/gallery/folder.webp
+assets/gallery/modified.webp
+assets/gallery/unchanged.webp
+assets/gallery/dashboard.webp
 core/__init__.py
 core/activity.py
 core/batch.py
@@ -59,6 +64,11 @@ SIGNALS = re.compile(
 
 
 ARTWORK = {
+    b"assets/gallery/monitor.webp": "205c3819b6d35740a3dd6bf75b64462e86051c2d497000e04305085af990523d",
+    b"assets/gallery/folder.webp": "809919e2ff9d113467a21329d0b533ea71726fcd8243b8c0c6fcdc222094bf47",
+    b"assets/gallery/modified.webp": "15e98a8692a984af24d782a402413e9e13658af39b10a8e63b61a893a416c967",
+    b"assets/gallery/unchanged.webp": "e474aac321e7c07a424aa5dc72c0f47d83583735b2149b9ef54023daea3d960d",
+    b"assets/gallery/dashboard.webp": "ee0a0b713bf45f0f226829ac61ab0d9f8d91a1cca628c8e47164bbab35ba1b55",
     b'assets/filevoryn-halo.png': "da7e00c111c6f07e8acc991f0cfc3dc8671ed351ab35a49c34d6e7f025c828dc",
     b'assets/filevoryn-waves.png': "13ec4e282d0cf8d5370538c8e79eea0c21b79603d5489c8179c7c2bc7a13ae6b",
     b'assets/shield.ico': "9e657844138368fb883b7de5ddd7bd7000e342c49880900220d38177779e5ef9",

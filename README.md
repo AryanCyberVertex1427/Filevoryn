@@ -6,6 +6,22 @@ Filevoryn answers a specific question. Does a file still match the copy you trus
 
 Use **Verify folder** to check file contents. Use **Monitor folder** to notice activity while you work. Monitoring checks metadata every three seconds and can miss brief changes or edits that preserve metadata.
 
+![Filevoryn dashboard with local storage connected and no file selected](assets/gallery/dashboard.webp)
+
+[Run from source](#run-from-source) · [Try a two-file check](#try-a-two-file-check) · [Security policy](SECURITY.md)
+
+## See the results
+
+Select a screenshot to view it at full size. These examples use disposable test files.
+
+| Matching fingerprint | Changed fingerprint |
+| --- | --- |
+| [![Unchanged file with matching SHA-256 values](assets/gallery/unchanged.webp)](assets/gallery/unchanged.webp) | [![Modified file with differing SHA-256 values](assets/gallery/modified.webp)](assets/gallery/modified.webp) |
+| **Folder verification** | **Folder monitoring** |
+| [![Two unchanged files and one modified file](assets/gallery/folder.webp)](assets/gallery/folder.webp) | [![Monitor showing a new file and its subsequent edit](assets/gallery/monitor.webp)](assets/gallery/monitor.webp) |
+
+A modified file can still show **Baseline authentication • Verified**. That label refers to the saved record. The **Modified** result means the current bytes differ from that record.
+
 ## Run from source
 
 The development environment used Windows 11 and Python 3.15.2 with Tk support. Start in a writable, private copy of the project. Review the [security notes and Pillow advisory](SECURITY.md) before installing.
