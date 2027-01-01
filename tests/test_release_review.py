@@ -23,3 +23,37 @@ class ReleaseReviewTests(TestCase):
 
     def test_binary_source(self):
         self.assertTrue(inspect(b"100644", b"main.py", lambda: b"data\0"))
+
+
+class MetadataTests(TestCase):
+    def review(self, author=b"demo", committer=b"demo", message=b"update"):
+        from tools.review_release import review_commit
+        suffix = b"@" + b"users.noreply.github.com"
+        def line(role, user):
+            address = user if b"@" in user else user + suffix
+            return role + b" Example <" + address + b"> 123 +0000"
+        raw = line(b"author", author) + b"\n" + line(b"committer", committer)
+        return list(review_commit(raw + b"\n\n" + message))
+
+    def test_noreply(self):
+        self.assertEqual(self.review(author=b"123+demo"), [])
+
+    def test_personal_email_redacted(self):
+        address = b"hidden" + b"@example.org"
+        findings = self.review(author=address, committer=address)
+        self.assertEqual(len(findings), 2)
+        self.assertNotIn("hidden", str(findings))
+
+    def test_domain_suffix(self):
+        self.assertTrue(self.review(committer=b"demo" + b"@users.noreply.github.com.invalid"))
+
+    def test_message_signal(self):
+        self.assertTrue(self.review(message=b"contact " + b"me" + b"@example.org"))
+
+    def test_changed_artwork(self):
+        self.assertTrue(inspect(b"100644", b"assets/shield.ico", lambda: b"changed"))
+
+    def test_reference_artwork(self):
+        from tools.review_release import ARTWORK, ROOT
+        for path in ARTWORK:
+            self.assertIsNone(inspect(b"100644", path, (ROOT / path.decode()).read_bytes))

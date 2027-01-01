@@ -1,5 +1,6 @@
 """Local preflight for the Git index and optionally all ancestors of HEAD."""
 import argparse
+from hashlib import sha256
 from collections import Counter
 from pathlib import Path
 import re
@@ -55,6 +56,38 @@ SIGNALS = re.compile(
 )
 
 
+ARTWORK = {
+    b'assets/filevoryn-halo.png': "da7e00c111c6f07e8acc991f0cfc3dc8671ed351ab35a49c34d6e7f025c828dc",
+    b'assets/filevoryn-waves.png': "13ec4e282d0cf8d5370538c8e79eea0c21b79603d5489c8179c7c2bc7a13ae6b",
+    b'assets/shield.ico': "9e657844138368fb883b7de5ddd7bd7000e342c49880900220d38177779e5ef9",
+    b'assets/shield.png': "9d641e50ab0eef71984544e19adf9af4e82601d9d48899418eae9c55d46220aa",
+}
+
+NOREPLY = re.compile(rb"(?:[0-9]+[+])?[a-z0-9-]+@users[.]noreply[.]github[.]com", re.I)
+
+
+def review_commit(raw):
+    """Return categories only. Never echo names, addresses or messages."""
+    headers, sep, message = raw.partition(b"\n\n")
+    if not sep:
+        raise ValueError("Missing commit separator")
+    for role in (b"author", b"committer"):
+        lines = [line for line in headers.splitlines() if line.startswith(role + b" ")]
+        if len(lines) != 1:
+            raise ValueError("Missing or ambiguous identity")
+        identity = re.fullmatch(rb"([^<>]*) <([^<>]*)> -?[0-9]+ [+-][0-9]{4}",
+                                lines[0][len(role)+1:])
+        if not identity:
+            raise ValueError("Unexpected identity format")
+        name, email = identity.groups()
+        if not NOREPLY.fullmatch(email):
+            yield role.decode() + " email outside GitHub noreply format"
+        if SIGNALS.search(name):
+            yield "possible personal detail in display name"
+    if SIGNALS.search(message):
+        yield "possible personal detail or credential in commit message"
+
+
 def git(*args):
     return subprocess.check_output(["git", "--no-replace-objects", *args],
                                    cwd=ROOT, stderr=subprocess.DEVNULL)
@@ -67,7 +100,9 @@ def inspect(mode, path, read):
         return "unreviewed path"
     data = read()
     if path.startswith(b"assets/"):
-        return None  # Artwork needs a separate visual and metadata review.
+        if sha256(data).hexdigest() != ARTWORK.get(path):
+            return "artwork differs from reference - review pixels and metadata"
+        return None
     if b"\0" in data:
         return "binary content in text file"
     if SIGNALS.search(data):
@@ -103,6 +138,9 @@ def main():
         unique = set(entries(args.history))
         if not unique:
             raise ValueError("Empty review")
+        if args.history:
+            for commit in git("rev-list", "HEAD").splitlines():
+                issues.update(review_commit(git("cat-file", "commit", commit.decode("ascii"))))
         for mode, path, oid in sorted(unique):
             reason = inspect(mode, path, lambda: git("cat-file", "blob", oid.decode("ascii")))
             if reason:
@@ -115,7 +153,7 @@ def main():
         print("STOP:", reason, count)
     if not issues:
         print("No selected indicators found. Manual review still required.")
-    print("Excluded: commit metadata, image contents, other refs and untracked files.")
+    print("Review names, timestamps, artwork and extra headers manually. Other refs and untracked files excluded.")
     return int(bool(issues))
 
 
