@@ -7,7 +7,7 @@ def save_report(app, button, kind, data):
     try:
         folder = filedialog.askdirectory(
             parent=app, mustexist=True,
-            title="Save unencrypted totals CSV • Choose a private folder outside the project"
+            title="Save unencrypted totals CSV • Choose a private folder outside Filevoryn and Git repositories"
         )
         if not folder:
             return

@@ -29,6 +29,25 @@ def activity_totals(rows):
     return list(zip(("ADDED", "CHANGED", "NO_LONGER_SEEN"), totals))
 
 
+def _destination(directory):
+    from core.database import BASE_DIR
+    from core.hasher import check_selection
+
+    folder = Path(directory).absolute()
+    check_selection(folder)
+    if not folder.is_dir():
+        raise NotADirectoryError("Choose an existing folder")
+    for parent in (folder, *folder.parents):
+        if parent == BASE_DIR:
+            raise PermissionError("Choose a folder outside Filevoryn")
+        try:
+            (parent / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        raise PermissionError("Choose a folder outside Git working trees")
+    return folder
+
+
 def export(directory, kind, data):
     if kind == "activity":
         rows = activity_totals(data)
@@ -43,7 +62,7 @@ def export(directory, kind, data):
         if type(count) is not int or count < 0:
             raise ValueError("Invalid count")
         writer.writerow((kind, label, count))
-    path = Path(directory) / f"Filevoryn-{kind}-{uuid4().hex[:10]}.csv"
+    path = _destination(directory) / f"Filevoryn-{kind}-{uuid4().hex[:10]}.csv"
     with path.open("x", encoding="utf-8-sig", newline="") as target:
         target.write(stream.getvalue())
     return path
