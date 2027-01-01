@@ -98,3 +98,15 @@ class MonitorTests(TestCase):
             monitor.poll(changed)
             record.assert_not_called()
         self.assertEqual(monitor.previous, self.before)
+
+    def test_skip_hard_linked_files(self):
+        (self.root / "alias").hardlink_to(self.file)
+        self.assertEqual(snapshot(self.root), ({}, 2))
+
+    def test_skip_nested_git_metadata(self):
+        folder = self.root / ".git"
+        folder.mkdir()
+        (folder / "config").write_bytes(b"local")
+        self.assertEqual(snapshot(self.root), (self.before, 1))
+        with self.assertRaises(ValueError):
+            snapshot(folder)

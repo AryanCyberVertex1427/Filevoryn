@@ -76,3 +76,32 @@ class BatchTests(unittest.TestCase):
             self.folder(True)
         self.assertIsNone(database.get_baseline(self.a))
         self.assertIsNone(database.get_baseline(self.b))
+
+    def test_hard_link_skipped_before_registration(self):
+        alias = self.root / "copy"
+        alias.hardlink_to(self.a)
+        with patch.object(batch.verifier, "register_file") as register:
+            self.assertEqual(batch.scan([alias], register=True), {alias: "SKIPPED"})
+            register.assert_not_called()
+
+    def test_nested_private_folders(self):
+        for name in (".git", ".venv"):
+            folder = self.root / name
+            folder.mkdir()
+            (folder / "local").write_bytes(b"private")
+            result = self.folder(True)
+            self.assertEqual(result[folder], "SKIPPED")
+            self.assertNotIn(folder / "local", result)
+
+    def test_direct_batch_selection_inside_git(self):
+        folder = self.root / ".git"
+        folder.mkdir()
+        config = folder / "config"
+        config.write_bytes(b"local")
+        self.assertEqual(batch.scan([config]), {config: "SKIPPED"})
+
+    def test_recheck_links_before_batch_action(self):
+        with patch.object(batch, "_linked", side_effect=[False, True]), patch.object(
+                batch.verifier, "verify_file") as verify:
+            self.assertEqual(batch.scan([self.a]), {self.a: "SKIPPED"})
+            verify.assert_not_called()
