@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Review every path addition explicitly, including tests and artwork.
 ALLOWED = frozenset(b"""
 .gitignore
+README.md
+SECURITY.md
 assets/filevoryn-halo.png
 assets/filevoryn-waves.png
 assets/shield.ico
