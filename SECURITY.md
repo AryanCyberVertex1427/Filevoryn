@@ -27,8 +27,8 @@ Avoid sharing the entire working directory. A Git ignore rule cannot protect fil
 
 Linked and protected paths may be excluded. A file can change after a check completes. Review skipped entries and scan errors individually. Folder monitoring can miss activity between polls. Use content verification for decisions about a registered file.
 
-## Dependency advisory
+## Dashboard artwork
 
-Reviewed 1 January 2027. The pinned Pillow 13.0.0 release is affected by [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9). Certain integer operations in ImageMath can crash a process. The reviewed Filevoryn code uses Pillow for bundled interface artwork and contains no direct ImageMath calls. File verification hashes bytes without decoding the selected file as an image.
+The dashboard loads bundled PNGs with Tkinter. File verification hashes bytes without decoding the selected file as an image.
 
-The advisory listed no patched version at review time. Recheck it before release and test any dependency update on Windows. Reassess exposure before adding previews or image processing.
+Earlier builds used Pillow 13.0.0, affected by [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9). The dashboard no longer imports Pillow. Use a fresh virtual environment when upgrading because installing the current requirements does not remove old packages. Reassess exposure before adding previews or image processing.

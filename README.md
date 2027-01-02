@@ -24,7 +24,7 @@ A modified file can still show **Baseline authentication • Verified**. That la
 
 ## Run from source
 
-The development environment used Windows 11 and Python 3.15.2 with Tk support. Start in a writable, private copy of the project. Review the [security notes and Pillow advisory](SECURITY.md) before installing.
+The development environment used Windows 11 and Python 3.15.2 with Tk support. Start in a writable, private copy of the project. Review the [security notes](SECURITY.md) before installing.
 
 Run these commands in PowerShell from the folder containing `main.py`. Package installation requires access to a package index.
 
